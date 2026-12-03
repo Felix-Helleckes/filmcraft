@@ -19,6 +19,8 @@ use filmcraft_ui_egui::FilmcraftApp;
 use filmcraft_ui_egui::control::ControlRequest;
 use serde_json::{Value, json};
 
+mod restarts;
+
 const W: u32 = 320;
 const H: u32 = 180;
 
@@ -29,8 +31,8 @@ fn tmp_dir(name: &str) -> PathBuf {
     d
 }
 
-/// A 24 fps ProRes movie of a demo scene (our own encoder).
-fn make_movie(path: &Path, scene: DemoScene, frames: i64) {
+/// A 24 fps ProRes demo scene. The MXF writer embeds the supplied sequence start timecode.
+fn make_movie(path: &Path, scene: DemoScene, frames: i64, start_timecode: Option<i64>) {
     let rate = FrameRate::FPS_24;
     let dur = rate.tick_of(frames);
     let src = GeneratorSource::new(Generator::Demo(scene), W, H, rate, dur);
@@ -52,9 +54,12 @@ fn make_movie(path: &Path, scene: DemoScene, frames: i64) {
     for e in &mut v.effects {
         filmcraft_engine::project::resolve_auto_points(e, (W, H), (W, H));
     }
-    p.sequence_mut(seq).unwrap().video_tracks[0].items.push(v);
+    let q = p.sequence_mut(seq).unwrap();
+    q.start_timecode = start_timecode.unwrap_or_default();
+    q.video_tracks[0].items.push(v);
     let settings = filmcraft_engine::export::ExportSettings {
-        format: filmcraft_engine::export::Format::ProRes,
+        format: if start_timecode.is_some() { filmcraft_engine::export::Format::MxfOp1a } else { filmcraft_engine::export::Format::ProRes },
+        mxf_video_codec: filmcraft_engine::export::MxfVideoCodec::ProRes,
         path: path.to_string_lossy().into_owned(),
         include_audio: false,
         ..Default::default()
@@ -70,7 +75,7 @@ fn session() -> (Session, Vec<u64>) {
     let scenes = [DemoScene::OceanSunset, DemoScene::CityNight, DemoScene::Aurora, DemoScene::Forest];
     let files: Vec<PathBuf> = (0..4).map(|i| dir.join(format!("Cam {}.mov", (b'A' + i as u8) as char))).collect();
     for (f, sc) in files.iter().zip(scenes) {
-        make_movie(f, sc, 96);
+        make_movie(f, sc, 96, None);
     }
     let mut s = Session::default();
     let r = s.execute("file.import", json!({"paths": files.iter().map(|f| f.to_string_lossy()).collect::<Vec<_>>()})).unwrap();
