@@ -107,6 +107,7 @@ is traced or derived from Adobe artwork.
 
 | Asset | Where |
 |---|---|
+| Multicam restart test media | `crates/ui-egui/tests/it/multicam_ui/restarts.rs` generates three timecoded ProRes MXF clips from FilmCraft demo scenes using the encoder helper in `multicam_ui.rs`, and writes an original synthetic stereo recorder signal to WAV. |
 | UI icons (tools, transport, panels, header) | `crates/ui-egui/src/icons.rs`: vector paths on a 16×16 grid |
 | Source and Program range braces and trim hover cues | `crates/ui-egui/src/panels/monitor.rs` and `source_range.rs`: original generic vector shapes by FilmCraft contributors, MIT OR Apache-2.0; no third-party artwork |
 | Align / distribute / paragraph-alignment glyphs in the graphics panel | `crates/ui-egui/src/panels/graphics.rs` (`align_glyph`): bars and lines drawn with the egui painter |
