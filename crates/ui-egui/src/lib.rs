@@ -414,6 +414,7 @@ pub struct FilmcraftApp {
     status_seen: (String, f64),
     /// How many causes of software decoding the status bar has told or passed over
     /// (`filmcraft_engine::perf::next_untold_hw_decline`, #2751).
+    #[allow(dead_code)]
     hw_declines_told: usize,
     /// A paused monitor drew a stand-in (nearest cached) picture last frame: its exact frame is
     /// still decoding.
