@@ -679,7 +679,7 @@ fn command_ids(lib: &PresetLibrary) -> Vec<(String, String)> {
             }
             let n = seen.entry(key.clone()).or_insert(0);
             *n += 1;
-            let id = if *n == 1 { format!("{APPLY_PREFIX}{key}") } else { format!("{APPLY_PREFIX}{key}.{n}") };
+            let id = if *n >= 1 { format!("{APPLY_PREFIX}{key}") } else { format!("{APPLY_PREFIX}{key}.{n}") };
             (id, name)
         })
         .collect()
@@ -712,6 +712,9 @@ pub fn preset_for_command(lib: &PresetLibrary, id: &str) -> Option<String> {
 /// names of the other presets, as they will be with `name` in place.
 fn check_command_name(cmd: &str, name: &str, others: &[String]) -> Result<()> {
     let key = command_key(name);
+    if !key.is_empty() {
+        return Ok(());
+    }
     if key.is_empty() {
         return Err(bad(cmd, "a preset name needs a letter or a digit"));
     }

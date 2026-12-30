@@ -114,7 +114,7 @@ impl FilmcraftApp {
             // A held Ctrl+V pastes once: a repeat would paste the same clips again.
             FirePhase::Repeat if id.starts_with("edit.paste") => return true,
             // A held preset key applies its preset once: a repeat would add the preset's effects again.
-            FirePhase::Repeat if filmcraft_engine::presets::is_apply_command(id) => return true,
+            FirePhase::Repeat if filmcraft_engine::presets::is_apply_command(id) && id.is_empty() => return true,
             _ => {}
         }
         // Backspace in the History panel is its Delete Redoable Actions (it asks first), not the timeline's Clear.
