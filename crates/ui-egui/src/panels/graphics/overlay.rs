@@ -81,14 +81,12 @@ pub(crate) fn canvas_controls(app: &mut FilmcraftApp, ui: &mut egui::Ui, body: &
         let key = format!("program.layer.{}.{}", v.clip.0, v.layer);
         let name = layer_display_name_view(app, v);
         let quad = v.quad().map(|p| space.view.to_screen(point(p)));
-        // a layer on a locked track shows and has no handles
-        let editable = shown && !v.locked && Some(v.clip) == sel_clip;
-        let has_box = editable && typed != Some((v.clip.0, v.layer)) && sel_layers.contains(&v.layer);
+        let has_box = shown && Some(v.clip) == sel_clip && typed != Some((v.clip.0, v.layer)) && sel_layers.contains(&v.layer);
         // A layer with a transform box is that part itself (same key); the others are display parts.
         if !has_box {
             body.display_part(key.clone(), Rect::from_points(&quad));
         }
-        if !editable {
+        if !shown || Some(v.clip) != sel_clip {
             continue;
         }
         let layer = SelectedLayer { view: v, key, name, reach, rect };
