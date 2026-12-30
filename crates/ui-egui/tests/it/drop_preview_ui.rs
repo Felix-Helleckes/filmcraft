@@ -46,23 +46,36 @@ impl Driver {
         let row = self.rect(&format!("project.item.{}", item.0));
         Some((item, row.center()))
     }
-    /// Drag from `from` to 60 px into the clip area of the track row labelled `track`; returns the
-    /// drop previews shown there while the button is still down, then drops.
-    fn drag_to_track(&mut self, from: egui::Pos2, track: &str) -> BTreeSet<String> {
+    /// 60 px into the clip area of the track row labelled `track`.
+    fn point_on_track(&mut self, track: &str) -> egui::Pos2 {
         let row = self.rect(&format!("timeline.track.{track}.target"));
         let panel = self.rect("panel.Timeline");
-        let to = egui::pos2(panel.min.x + self.harness.state().ui.timeline.header_w + 60.0, row.center().y);
-        let button = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        egui::pos2(panel.min.x + self.harness.state().ui.timeline.header_w + 60.0, row.center().y)
+    }
+    fn button(&mut self, pos: egui::Pos2, pressed: bool) {
+        self.send(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() });
+    }
+    /// Presses at `from` and moves to `to`, leaving the button down.
+    fn press_and_move(&mut self, from: egui::Pos2, to: egui::Pos2) {
         self.send(egui::Event::PointerMoved(from));
-        self.send(button(from, true));
+        self.button(from, true);
         for k in 1..=12 {
             self.send(egui::Event::PointerMoved(from.lerp(to, k as f32 / 12.0)));
         }
         self.frames(2);
+    }
+    fn release(&mut self, at: egui::Pos2) {
+        self.button(at, false);
+        self.frames(4);
+    }
+    /// Drag from `from` to 60 px into the clip area of the track row labelled `track`; returns the
+    /// drop previews shown there while the button is still down, then drops.
+    fn drag_to_track(&mut self, from: egui::Pos2, track: &str) -> BTreeSet<String> {
+        let to = self.point_on_track(track);
+        self.press_and_move(from, to);
         let shown = self.ids("timeline.dropPreview.");
         self.snapshot(&format!("drop-preview-over-{track}"));
-        self.send(button(to, false));
-        self.frames(4);
+        self.release(to);
         shown
     }
     fn snapshot(&mut self, name: &str) {
@@ -97,6 +110,32 @@ fn a_clip_with_picture_and_sound_previews_its_video_and_audio_tracks() {
         let placed: BTreeSet<String> = d.tracks_holding(item).into_iter().map(|t| format!("timeline.dropPreview.{t}")).collect();
         assert_eq!(placed, shown, "the drop lands on the previewed tracks (hovering {hover})");
     }
+}
+
+/// #7135: a clip with In/Out marks previews the marked part, which is what the drop places.
+#[test]
+fn a_marked_clip_previews_as_long_as_the_part_the_drop_places() {
+    let mut d = Driver::demo();
+    let pps = 40.0;
+    d.ok("ui.set", json!({"timeline": {"pps": pps, "scroll": 0.0}}));
+    let (item, from) = d.footage_item(true, true).expect("the demo has a clip with picture and sound");
+    let (whole, first, last) = {
+        let p = &d.harness.state().session.project;
+        let rate = p.item_rate(item);
+        (p.item(item).unwrap().duration(), rate.tick_of(24), rate.tick_of(71))
+    };
+    assert!(last < whole);
+    d.ok("engine.execute", json!({"command": "project.setMarks", "params": {"item": item.0, "in": first.0, "out": last.0}}));
+    d.frames(2);
+    let to = d.point_on_track("V1");
+    d.press_and_move(from, to);
+    let shown = f64::from(d.rect("timeline.dropPreview.V1").width());
+    d.release(to);
+    let clip = d.harness.state().session.active_sequence().unwrap().video_tracks[0].items.first().expect("the clip is placed").clone();
+    assert_eq!((clip.item, clip.source_in), (item, first));
+    assert!(clip.duration < whole);
+    let placed = clip.duration.seconds() * pps;
+    assert!((shown - placed).abs() < 2.0, "the preview is as long as the clip placed: {shown} against {placed}");
 }
 
 #[test]

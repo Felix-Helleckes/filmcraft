@@ -9,7 +9,7 @@ use craft::timeline::ui::{DropBand, DropHover, DropPreview, TimelineDrop};
 use craft::timeline::{TrackId as LaneId, TrackKind as LaneKind};
 use craft::ui::runtime::drag::{DropMark, DropTarget, OsFiles};
 use egui::{Pos2, Rect};
-use filmcraft_project::{ClipId, ItemId, Sequence, TrackId, TrackKind};
+use filmcraft_project::{ClipId, ItemId, Sequence, TrackId, TrackKind, marked_end};
 use filmcraft_time::{Tick, TimeRange};
 use serde_json::{Value, json};
 
@@ -137,15 +137,20 @@ pub(crate) fn move_bands(ghosts: &[(ClipId, TrackKind, Tick, Tick)]) -> Vec<Drop
         .collect()
 }
 
-/// The duration the item takes as a drop, and the source range placement counts lanes over.
+/// The duration the item takes as a drop, and the source range placement counts lanes over. A media
+/// item goes in from its In mark to its Out mark, as `timeline.place` places it.
 fn spans(app: &FilmcraftApp, seq: &Sequence, item: ItemId, source: Option<SourceDrag>) -> (Tick, TimeRange) {
-    let rate = seq.settings.frame_rate;
-    let still = app.session.prefs.timeline.still_duration(rate);
-    let is_still = app.session.project.item(item).and_then(|i| i.as_media()).is_some_and(|m| m.info.kind == filmcraft_media::MediaKind::Still);
-    let dur = source
-        .map(|s| s.range.duration)
-        .unwrap_or_else(|| app.session.project.item(item).map(|i| i.duration()).filter(|d| d.0 > 0 && !is_still).unwrap_or(still));
-    (dur, source.map_or(TimeRange::new(Tick::ZERO, dur), |s| s.range))
+    let range = source.map(|s| s.range).unwrap_or_else(|| {
+        let still = app.session.prefs.timeline.still_duration(seq.settings.frame_rate);
+        let project_item = app.session.project.item(item);
+        let media = project_item.and_then(|i| i.as_media());
+        let is_still = media.is_some_and(|m| m.info.kind == filmcraft_media::MediaKind::Still);
+        let full = project_item.map(|i| i.duration()).filter(|d| d.0 > 0 && !is_still).unwrap_or(still);
+        let start = media.and_then(|m| m.mark_in).unwrap_or(Tick::ZERO);
+        let end = media.and_then(|m| marked_end(m.mark_out, m.frame_rate())).unwrap_or(full);
+        TimeRange::from_bounds(start, end.max(start))
+    });
+    (range.duration, range)
 }
 
 fn item_preview(app: &FilmcraftApp, seq: &Sequence, spot: &Spot, item: ItemId, source: Option<SourceDrag>) -> Option<DropPreview> {

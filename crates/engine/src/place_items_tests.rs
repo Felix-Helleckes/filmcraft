@@ -2,6 +2,7 @@
 //! back, as one undo step.
 
 use filmcraft_project::ItemId;
+use filmcraft_time::Tick;
 use serde_json::json;
 
 use crate::Session;
@@ -83,6 +84,59 @@ fn new_sequence_from_items_is_one_undo_step() {
     s.undo();
     assert_eq!(s.project.sequences().count(), sequences);
     assert!(s.execute("file.newSequence", json!({"fromItems": 3})).is_err());
+}
+
+/// #7135: the clip a new sequence is made from goes in from its In mark to its Out mark, as the
+/// clips after it do; without marks it goes in whole.
+#[test]
+fn a_new_sequence_takes_the_marked_part_of_every_clip() {
+    let (mut s, items) = three();
+    let placed = |s: &Session| -> Vec<(Tick, Tick, Tick)> {
+        let q = s.active_sequence().unwrap();
+        let tracks = [&q.video_tracks[0].items, &q.audio_tracks[0].items];
+        let [v, a] = tracks.map(|t| t.iter().map(|c| (c.start, c.source_in, c.duration)).collect::<Vec<_>>());
+        assert_eq!(v, a, "picture and sound cover the same time");
+        v
+    };
+    s.execute("file.newSequence", json!({"fromItem": items[0].0})).unwrap();
+    let whole = s.sequence_rate().snap_nearest(s.project.item(items[0]).unwrap().duration());
+    assert_eq!(placed(&s), [(Tick::ZERO, Tick::ZERO, whole)]);
+
+    let mut marked = Vec::new();
+    for item in &items[..2] {
+        let rate = s.project.item_rate(*item);
+        let (first, last) = (rate.tick_of(24), rate.tick_of(47));
+        s.execute("project.setMarks", json!({"item": item.0, "in": first.0, "out": last.0})).unwrap();
+        // the Out mark's own frame belongs to the range
+        marked.push((first, last + rate.frame_duration() - first));
+    }
+    for params in [json!({"fromItem": items[0].0}), json!({"fromItems": [items[0].0, items[1].0]})] {
+        s.execute("file.newSequence", params.clone()).unwrap();
+        let rate = s.sequence_rate();
+        let clips = placed(&s);
+        assert_eq!(clips.len(), if params.get("fromItems").is_some() { 2 } else { 1 }, "{params}");
+        let mut at = Tick::ZERO;
+        for ((start, source_in, duration), (first, length)) in clips.into_iter().zip(&marked) {
+            assert_eq!((start, source_in), (at, *first), "{params}");
+            assert_eq!(duration, rate.snap_nearest(*length), "{params}");
+            assert!(duration < whole, "{params}");
+            at = start + duration;
+        }
+    }
+}
+
+/// A sequence made from a subclip shows the subclip's part of the movie, not the movie's start.
+#[test]
+fn a_new_sequence_from_a_subclip_starts_where_the_subclip_does() {
+    let (mut s, _, direct, nested) = crate::media_test_util::subclip_chain(10, 90);
+    for item in [direct, nested] {
+        let filmcraft_project::ItemKind::Subclip { range, .. } = s.project.item(item).unwrap().kind.clone() else { panic!("a subclip") };
+        assert!(range.start > Tick::ZERO);
+        s.execute("file.newSequence", json!({"fromItem": item.0})).unwrap();
+        let clip = &s.active_sequence().unwrap().video_tracks[0].items[0];
+        assert_eq!((clip.start, clip.source_in), (Tick::ZERO, range.start), "{item:?}");
+        assert_eq!(clip.duration, s.sequence_rate().snap_nearest(range.duration), "{item:?}");
+    }
 }
 
 /// New Sequence From Clip on a subclip makes the sequence its movie makes: a subclip has no picture
