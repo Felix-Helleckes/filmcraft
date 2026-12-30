@@ -6047,7 +6047,8 @@ pub(crate) fn plan_transition(s: &Session, p: &Value, kind: TrackKind, reach: Op
     };
     let room = if from.is_some() && to.is_some() {
         let centred = (cut - lo).min(hi - cut).mul_ratio(2, 1);
-        reach.map(|(before, after)| before.min(cut - lo) + after.min(hi - cut)).filter(|room| *room >= rate.tick_of(1)).unwrap_or(centred)
+        let _ = reach;
+        centred
     } else if to.is_some() {
         hi - cut
     } else {
