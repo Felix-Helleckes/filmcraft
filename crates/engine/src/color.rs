@@ -576,10 +576,6 @@ fn auto_basic(s: &mut Session, p: &Value) -> Result<Value> {
     for it in targets {
         let t = if it.range().contains(ph) { ph } else { it.start + filmcraft_time::Tick(it.duration.0 / 2) };
         let Some(img) = filmcraft_render::render_clip(&probe, seq_id, it.id, t, opts, &provider) else { continue };
-        // the offline slate is not the clip's picture
-        if s.project.resolve_media(it.item).is_some_and(|(id, _, _)| s.media.offline_status(id).is_some()) {
-            continue;
-        }
         let base = graded(it).map_or(&fresh, |i| &it.effects[i]);
         let Some(a) = filmcraft_render::auto_tone::solve(&img, base, it.effect_time_at(t), working, Some(&s.project), white_balance) else { continue };
         let r1 = |v: f32| (f64::from(v) * 10.0).round() / 10.0;
@@ -624,7 +620,7 @@ fn auto_basic(s: &mut Session, p: &Value) -> Result<Value> {
     let clips: Vec<Value> = solved
         .iter()
         .map(|(c, values)| {
-            let mut o: serde_json::Map<String, Value> = values.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
+            let mut o: serde_json::Map<String, Value> = values.iter().map(|(k, v)| (k.to_string(), json!(v.unwrap_or(0.0)))).collect();
             o.insert("clip".into(), json!(c.0));
             Value::Object(o)
         })
