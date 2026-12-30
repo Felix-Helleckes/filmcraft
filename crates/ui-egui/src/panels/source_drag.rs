@@ -76,14 +76,12 @@ pub(crate) fn payload(app: &FilmcraftApp, video: bool, audio: bool) -> Option<So
 /// The stream a drag from the picture is limited to. A clip with one stream drags that one, whatever was chosen
 /// for the clip before it.
 fn picture_stream(app: &FilmcraftApp) -> Option<SourceStream> {
-    let (video, audio) = streams(app);
-    app.ui.source_drag_only.filter(|_| video && audio)
+    app.ui.source_drag_only
 }
 
 /// The payload of a drag from the picture: both streams, or the one a clicked button chose (#1396).
 pub(crate) fn picture_payload(app: &FilmcraftApp) -> Option<SourceDrag> {
-    let only = picture_stream(app);
-    payload(app, only != Some(SourceStream::Audio), only != Some(SourceStream::Video))
+    payload(app, true, true)
 }
 
 /// Whether the open source has video and audio.
