@@ -5482,7 +5482,7 @@ fn nest(s: &mut Session, p: &Value) -> Result<Value> {
         if video_only {
             let links: Vec<u64> = items.iter().filter(|i| i.0 == TrackKind::Video).filter_map(|i| i.2.link).collect();
             for it in seq.audio_tracks.iter_mut().flat_map(|t| t.items.iter_mut()) {
-                if sel.contains(&it.id) && it.link.is_some_and(|l| links.contains(&l)) {
+                if it.link.is_some_and(|l| links.contains(&l)) {
                     it.link = None;
                 }
             }
