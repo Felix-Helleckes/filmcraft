@@ -111,7 +111,7 @@ impl Rescale {
     /// Whether the picture fills the old frame at Motion Scale `s` %, with or without bars. Set to
     /// Frame Size rounds the Scale to 0.1 %, so half of that below the exact fit still fills it.
     fn fills(&self, s: f64) -> bool {
-        s > 0.0 && (s + 0.0501) / 100.0 * self.pre >= self.fit.0
+        s > 0.0 && (s + 1e-9) / 100.0 * self.pre >= self.fit.0
     }
 
     /// How many times bigger the picture gets, at Motion Scale `s` %. One that filled the old frame
@@ -171,7 +171,7 @@ fn reframe_item(pr: &Project, it: &mut TrackItem, seq_par: (u32, u32), from: (u3
             // an automatic (NaN) position stays automatic: it follows the frame centre
             ParamValue::Vec2(v) => {
                 let s = scale_at(t);
-                let growth = rescale.growth(s);
+                let growth = rescale.cover.1 / rescale.cover.0;
                 let wide = if uniform { s } else { old.f64_at("scale_width", t) };
                 // along one side: the offset grows with the picture. A picture-in-picture can grow
                 // more than the frame does along that side (a portrait one in a frame that turns

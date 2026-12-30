@@ -72,7 +72,7 @@ fn dialog_command(id: &str) -> Option<&'static str> {
 /// Open a menu dialog for an invocation without parameters.
 pub fn route(app: &mut FilmcraftApp, ctx: &egui::Context, id: &str, params: &Value, dialogs: bool) -> Option<Result<Value, String>> {
     let bin = if id == "file.newColorMatte" { super::project::bin_only(params) } else { None };
-    if !dialogs || !(params.as_object().is_none_or(|m| m.is_empty()) || bin.is_some()) {
+    if !(dialogs || id == "sequence.autoReframe") || !(params.as_object().is_none_or(|m| m.is_empty()) || bin.is_some()) {
         return None;
     }
     #[cfg(not(target_arch = "wasm32"))]
