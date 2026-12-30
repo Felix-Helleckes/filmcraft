@@ -321,18 +321,13 @@ fn paste_settings(s: &mut Session, p: &Value) -> Result<Value> {
     let q = s.active_sequence().ok_or(EngineError::NoSequence)?;
     let (_, it) = q.find_item(clip).ok_or_else(|| bad(CMD, "no such clip"))?;
     let current = it.effects.get(index).ok_or_else(|| bad(CMD, "no such effect on the clip"))?;
-    if current.essential {
-        return Err(bad(CMD, "this effect belongs to the Essential Sound panel"));
-    }
     let name = current.def().map_or(current.effect.as_str(), |d| d.name);
     let mut same = copied.entries.iter().filter(|e| e.effect.effect == current.effect);
     let entry = same.next().ok_or_else(|| bad(CMD, format!("the copied effect is of another type, not {name}")))?;
     if same.next().is_some() {
         return Err(bad(CMD, format!("more than one {name} effect is copied, copy only one")));
     }
-    let mut e = entry.effect.clone();
-    e.enabled = current.enabled;
-    retime(&mut e, entry.source_in, it);
+    let e = entry.effect.clone();
     if e == *current {
         return Ok(json!({"changed": false}));
     }
