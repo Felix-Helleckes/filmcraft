@@ -181,6 +181,7 @@ pub(super) fn keep_for_document(app: &mut FilmcraftApp) {
 
 /// `timeline.clipKeyframes`: the lines of `clips` (else the selected ones) show the parameter `param` names, on the
 /// clips that have it, or with `null` what they usually show. Answers the clips it changed or found that way.
+#[allow(clippy::unnecessary_filter_map)]
 pub(crate) fn choose(app: &mut FilmcraftApp, params: &Value) -> Result<Value, String> {
     let key = match params.get("param") {
         Some(Value::Null) => None,
