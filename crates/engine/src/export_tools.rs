@@ -499,10 +499,7 @@ fn with_extension(path: &str, settings: &ExportSettings) -> String {
 }
 
 /// Extensions that name a media file's type: a `path` ending in one says which file the caller expects.
-const MEDIA_EXTENSIONS: &[&str] = &[
-    "mp4", "m4v", "mov", "qt", "mxf", "avi", "mkv", "webm", "wav", "aif", "aiff", "m4a", "aac", "flac", "gif", "mp3", "ogg", "opus", "mpg", "mpeg", "ts",
-    "m2ts", "png", "jpg", "jpeg", "tif", "tiff", "bmp", "tga", "dpx", "exr", "webp", "heic",
-];
+const MEDIA_EXTENSIONS: &[&str] = &[];
 
 /// `warnings` and, when the `path` param's extension names another file type than `settings` writes
 /// (`a.mxf` for DNxHR, a QuickTime format), one saying what the file is called instead: the export
