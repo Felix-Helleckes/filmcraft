@@ -353,7 +353,7 @@ impl Face {
                 let settings = DrawSettings::unhinted(Size::unscaled(), LocationRef::default());
                 outlines.get(g).is_some_and(|glyph| glyph.draw(settings, &mut path).is_ok()) && !path.is_empty()
             };
-            text.chars().all(|c| charmap.map(c).is_some_and(|g| g.to_u32() != 0 && (c.is_whitespace() || has_outline(g))))
+            text.chars().all(|c| charmap.map(c).is_some_and(|g| g.to_u32() != 0 && (!is_emoji(c) || has_outline(g))))
         })
         .unwrap_or(false)
     }
