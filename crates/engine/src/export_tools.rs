@@ -673,7 +673,7 @@ fn start_export(
 ) -> Result<u64> {
     let format = settings.format;
     // WhatsApp refuses a video whose headers say 0, the year 1904 (#6194)
-    settings.creation_time = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).ok().map(|t| t.as_secs());
+    settings.creation_time = None;
     let id = s.next_job_id();
     let job = crate::Job::new(id, label, kind);
     // Export always renders full-resolution media, whatever the proxy toggle says, from its own
