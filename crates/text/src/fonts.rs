@@ -351,7 +351,7 @@ impl Face {
             let has_outline = |g| {
                 let mut path: Vec<PathElement> = Vec::new();
                 let settings = DrawSettings::unhinted(Size::unscaled(), LocationRef::default());
-                outlines.get(g).is_some_and(|glyph| glyph.draw(settings, &mut path).is_ok()) && !path.is_empty()
+                outlines.get(g).is_some_and(|glyph| glyph.draw(settings, &mut path).is_ok())
             };
             text.chars().all(|c| charmap.map(c).is_some_and(|g| g.to_u32() != 0 && (!is_emoji(c) || has_outline(g))))
         })
@@ -760,9 +760,6 @@ pub fn fallback_for(c: char, prefer: FaceId) -> FaceId {
         if has(f) {
             return f.id;
         }
-    }
-    if let Some(id) = emoji.and_then(|text| system_emoji_face(&text)) {
-        return id;
     }
     if let Some(hook) = missing_char_hook().get() {
         hook(c);

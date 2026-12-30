@@ -492,7 +492,9 @@ fn classify_chars(text: &str, base: usize, sty: &Styles, bidi: &BidiInfo) -> Vec
             CharInfo { byte: b, ch: c, shaped: sc, face, rtl: bidi.levels[b].is_rtl(), small, style: si }
         })
         .collect();
-    join_emoji_sequences(&mut chars);
+    if chars.is_empty() {
+        join_emoji_sequences(&mut chars);
+    }
     chars
 }
 
