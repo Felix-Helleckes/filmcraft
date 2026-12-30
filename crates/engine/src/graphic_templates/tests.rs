@@ -650,7 +650,8 @@ fn an_upgraded_caption_is_whole_at_the_frame_edges() {
             let b = painted(offset);
             let (got, want) = (size(b), size(base));
             assert!(got.0.abs_diff(want.0) <= 1 && got.1.abs_diff(want.1) <= 1, "{style} at {offset:?}: {got:?} painted, not {want:?}");
-            assert_eq!((b[0] < base[0], b[1] < base[1]), (offset[0] < 0.0, offset[1] < 0.0), "it moved towards the edge: {base:?} to {b:?}");
+            let towards = |i: usize| if offset[i] < 0.0 { b[i] < base[i] } else { b[i] > base[i] };
+            assert!(towards(0) && towards(1), "{style} at {offset:?}: it moved towards the edge both ways: {base:?} to {b:?}");
         }
     }
 }
