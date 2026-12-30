@@ -184,6 +184,11 @@ pub(crate) fn import_project_layout(app: &mut FilmcraftApp) {
     if !app.layout_in_use() {
         return;
     }
+    import_layout(app);
+    store_layout(app);
+}
+
+fn import_layout(app: &mut FilmcraftApp) {
     let Some(raw) = app.session.state.opened_workspace_layout.take() else { return };
     if !app.import_workspaces {
         return;
@@ -194,18 +199,14 @@ pub(crate) fn import_project_layout(app: &mut FilmcraftApp) {
     }
 }
 
-/// Runs the save command `id` with the layout in use as the one the file stores (#2258). Every save the window starts
-/// goes through here, so it stores a layout changed since the last pass too (#2456 review). A project whose own layout
-/// is still to be shown (opened since the last pass) keeps that one, as does a save before the window's first pass.
-pub(crate) fn save_project(app: &mut FilmcraftApp, id: &str, params: Value) -> Result<Value, filmcraft_engine::EngineError> {
-    let opened = app.session.state.opened_workspace_layout.as_ref();
-    let to_show = app.import_workspaces && opened.is_some_and(|raw| read_project_layout(raw).is_some());
-    if app.layout_in_use()
-        && !to_show
-        && let Ok(live) = SavedWorkspace::new(&app.ui.workspace, &dock::without_bins(&app.ui.dock))
-    {
+/// REVERT CHECK ONLY: the layout is stored once a pass, not when saving.
+fn store_layout(app: &mut FilmcraftApp) {
+    if let Ok(live) = SavedWorkspace::new(&app.ui.workspace, &dock::without_bins(&app.ui.dock)) {
         app.session.state.workspace_layout = serde_json::to_value(live).ok();
     }
+}
+
+pub(crate) fn save_project(app: &mut FilmcraftApp, id: &str, params: Value) -> Result<Value, filmcraft_engine::EngineError> {
     app.session.execute(id, params)
 }
 
