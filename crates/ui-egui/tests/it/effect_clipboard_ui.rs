@@ -449,3 +449,46 @@ fn paste_with_no_eligible_target_leaves_timeline_untouched() {
     d.press(egui::Key::V, CMD);
     assert_eq!(snap(&mut d), before_mismatch, "Cmd+V with only an audio clip selected leaves timeline untouched");
 }
+
+/// Paste Settings in an effect's context menu (#1680): greyed out until an effect of that type is copied, then it puts
+/// the copied settings on the effect it was opened on instead of adding a second one.
+#[test]
+fn paste_settings_in_the_context_menu_sets_the_effect_it_was_opened_on() {
+    let mut d = Driver::demo();
+    let v1: Vec<ClipId> = d.harness.state_mut().session.active_sequence().unwrap().video_tracks[0].items.iter().map(|i| i.id).collect();
+    let (a, b) = (v1[0], v1[1]);
+    d.exec("effects.apply", json!({"clips": [a.0, b.0], "effect": "lumetri"}));
+    d.exec("effects.setParam", json!({"clip": a.0, "effect": "lumetri", "param": "exposure", "value": 1.5}));
+    d.exec("timeline.select", json!({"clips": [b.0]}));
+    d.ok("ui.panel.show", json!({"panel": "EffectControls"}));
+    d.frames(4);
+    for fx in ["motion", "opacity", "time_remap", "lumetri"] {
+        d.ok("ui.click", json!({"id": format!("effectControls.effect.{fx}.twirl")}));
+    }
+    d.frames(2);
+    // opens the effect's menu and returns whether Paste Settings can be chosen
+    let open = |d: &mut Driver, fx: &str| {
+        d.ok("ui.click", json!({"id": format!("effectControls.effect.{fx}"), "button": "right"}));
+        d.frames(2);
+        d.find_element(&format!("effectControls.effect.{fx}.pasteSettings")).expect("Paste Settings in the menu")["enabled"].clone()
+    };
+    let close = |d: &mut Driver| {
+        d.ok("ui.key", json!({"key": "Escape"}));
+        d.frames(2);
+    };
+    assert_eq!(open(&mut d, "lumetri"), false, "nothing is copied");
+    close(&mut d);
+    let copied = d.clip(a).effects.iter().position(|e| e.effect == "lumetri").unwrap();
+    d.exec("effects.copy", json!({"clip": a.0, "effect": copied}));
+    assert_eq!(open(&mut d, "motion"), false, "the copied effect is of another type");
+    close(&mut d);
+
+    let undo = d.harness.state_mut().session.history.undo.len();
+    assert_eq!(open(&mut d, "lumetri"), true);
+    d.ok("ui.click", json!({"id": "effectControls.effect.lumetri.pasteSettings"}));
+    d.frames(3);
+    let pasted = d.clip(b);
+    assert!((float_val(&pasted, "lumetri", "exposure") - 1.5).abs() < 1e-6);
+    assert_eq!(pasted.effects.iter().filter(|e| e.effect == "lumetri").count(), 1, "set in place, not added");
+    assert_eq!(d.harness.state_mut().session.history.undo.len(), undo + 1, "one undo step");
+}

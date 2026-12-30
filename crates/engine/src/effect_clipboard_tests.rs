@@ -423,3 +423,97 @@ fn remove_multiple_effects_is_one_atomic_undo_step() {
     assert!(has(&restored, "lumetri") && has(&restored, "transform"), "one undo restores all removed effects");
     assert_eq!(s.history.undo.len(), undo_before);
 }
+
+/// Paste Settings (#1680): one effect takes the copied settings and keyframes and keeps its place and its switch; the
+/// other effects on the clip stay as they are.
+#[test]
+fn paste_settings_replaces_one_effects_settings_in_place() {
+    let mut s = demo();
+    let a = graded(&mut s);
+    let b = v1(&s)[1].id;
+    let one = Tick(TICKS_PER_SECOND);
+    let at = clip(&s, a).start + one;
+    s.execute("effects.setParam", json!({"clip": a.0, "effect": "lumetri", "param": "exposure", "value": 2.0, "time": at.0, "keyframe": true})).unwrap();
+    s.execute("effects.copy", json!({})).unwrap();
+
+    s.execute("effects.apply", json!({"clips": [b.0], "effect": "lumetri"})).unwrap();
+    s.execute("effects.apply", json!({"clips": [b.0], "effect": "transform"})).unwrap();
+    let index = clip(&s, b).effects.iter().position(|e| e.effect == "lumetri").unwrap();
+    s.execute("effects.toggleEnabled", json!({"clip": b.0, "index": index})).unwrap();
+    // another In point than the source clip's, so an offset kept by chance does not count
+    let source_in = clip(&s, a).source_in + one + one;
+    s.edit_sequence("Slip", |q, _, _| {
+        q.find_item_mut(b).unwrap().1.source_in = source_in;
+        Ok(())
+    })
+    .unwrap();
+
+    let (before, undo) = (clip(&s, b), s.history.undo.len());
+    let r = s.execute("effects.pasteSettings", json!({"clip": b.0, "index": index})).unwrap();
+    assert_eq!(r["changed"], true);
+    let (from, after) = (clip(&s, a), clip(&s, b));
+    let exposure = |it: &TrackItem| it.effect("lumetri").unwrap().param("exposure").unwrap().clone();
+    let offsets = |it: &TrackItem| exposure(it).keyframes.iter().map(|k| k.time - it.source_in).collect::<Vec<_>>();
+    assert!(!offsets(&from).is_empty() && offsets(&after) == offsets(&from), "keyframes keep their offset from the In point");
+    assert_eq!(exposure(&after).keyframes[0].value, exposure(&from).keyframes[0].value);
+    assert!(!after.effects[index].enabled, "the effect stays switched off");
+    let others = |it: &TrackItem| it.effects.iter().enumerate().filter(|(i, _)| *i != index).map(|(_, e)| e.clone()).collect::<Vec<_>>();
+    assert_eq!(others(&after), others(&before), "no other effect is added, moved or changed");
+    assert_eq!(s.history.undo.len(), undo + 1, "one undo step");
+
+    // the same settings again change nothing
+    let r = s.execute("effects.pasteSettings", json!({"clip": b.0, "index": index})).unwrap();
+    assert_eq!((&r["changed"], s.history.undo.len()), (&json!(false), undo + 1));
+    s.execute("edit.undo", json!({})).unwrap();
+    assert_eq!(clip(&s, b), before);
+}
+
+#[test]
+fn paste_settings_refuses_what_it_cannot_paste_on() {
+    let mut s = demo();
+    let a = graded(&mut s);
+    let b = v1(&s)[1].id;
+    s.execute("effects.apply", json!({"clips": [b.0], "effect": "lumetri"})).unwrap();
+    let at = |s: &Session, c: ClipId, effect: &str| clip(s, c).effects.iter().position(|e| e.effect == effect).unwrap();
+    let (color, motion) = (at(&s, b, "lumetri"), at(&s, b, "motion"));
+    let refused = |s: &mut Session, p: serde_json::Value| {
+        let before = (s.project.clone(), s.revision, s.history.undo.len());
+        assert!(s.execute("effects.pasteSettings", p.clone()).is_err(), "pasted with {p}");
+        assert_eq!((s.project.clone(), s.revision, s.history.undo.len()), before, "a refused paste with {p} changed something");
+    };
+    refused(&mut s, json!({"clip": b.0, "index": color})); // nothing copied
+    s.execute("effects.copy", json!({})).unwrap();
+    refused(&mut s, json!({"clip": b.0, "index": motion})); // an effect of another type
+    // malformed or missing: never the effect selected in Effect Controls instead
+    for p in [
+        json!({}),
+        json!({"index": color}),
+        json!({"clip": b.0}),
+        json!({"clip": "x", "index": color}),
+        json!({"clip": null, "index": color}),
+        json!({"clip": b.0, "index": "lumetri"}),
+        json!({"clip": b.0, "index": -1}),
+        json!({"clip": b.0, "index": 0.5}),
+        json!({"clip": b.0, "index": 999}),
+        json!({"clip": 999_999, "index": color}),
+    ] {
+        refused(&mut s, p);
+    }
+    // an effect the Essential Sound panel manages
+    let managed = |s: &mut Session, on: bool| {
+        s.edit_sequence("Managed", |q, _, _| {
+            q.find_item_mut(b).unwrap().1.effects[color].essential = on;
+            Ok(())
+        })
+        .unwrap();
+    };
+    managed(&mut s, true);
+    refused(&mut s, json!({"clip": b.0, "index": color}));
+    managed(&mut s, false);
+    // two copied effects of the type: which one is meant is unclear
+    s.execute("effects.apply", json!({"clips": [a.0], "effect": "lumetri"})).unwrap();
+    let both: Vec<_> = clip(&s, a).effects.iter().enumerate().filter(|(_, e)| e.effect == "lumetri").map(|(i, _)| json!({"clip": a.0, "effect": i})).collect();
+    assert_eq!(both.len(), 2);
+    s.execute("effects.copy", json!({"items": both})).unwrap();
+    refused(&mut s, json!({"clip": b.0, "index": color}));
+}

@@ -1,6 +1,7 @@
 //! Copy, cut and paste effects, as in Premiere's Effect Controls: with one or more effects
 //! selected there (Cmd/Ctrl-click or Shift-click), Copy / Cut put those effects on the clipboard
-//! and Paste puts them on the selected clips (another clip, an adjustment layer).
+//! and Paste puts them on the selected clips (another clip, an adjustment layer). Paste Settings puts
+//! the settings of a copied effect on one effect of the same type.
 //!
 //! The clipboard holds clips, captions or effects, only one at a time: copying effects empties the
 //! clip and caption clipboards and copying clips or captions empties this one. `edit.paste` pastes
@@ -69,6 +70,17 @@ pub(crate) fn commands() -> Vec<CommandSpec> {
             params: r#"{"clips":[id]? (default: the selected clips)}"#,
             enabled: has_effects,
             run: paste,
+            journal: true,
+            named: crate::commands::NamedKeys::NONE,
+        },
+        CommandSpec {
+            id: "effects.pasteSettings",
+            label: "Paste Effect Settings",
+            menu: &[],
+            shortcut: None,
+            params: r#"{"clip":id,"index":n} (an effect of the same type as the copied one)"#,
+            enabled: has_effects,
+            run: paste_settings,
             journal: true,
             named: crate::commands::NamedKeys::NONE,
         },
@@ -297,6 +309,41 @@ pub(crate) fn paste(s: &mut Session, p: &Value) -> Result<Value> {
         r?;
     }
     Ok(json!({"clips": n}))
+}
+
+/// Put the settings, keyframes and masks of the copied effect on one effect of the same type, which keeps its place on
+/// the clip and its on/off switch.
+fn paste_settings(s: &mut Session, p: &Value) -> Result<Value> {
+    const CMD: &str = "effects.pasteSettings";
+    let copied = s.state.effect_clipboard.as_ref().ok_or_else(|| bad(CMD, "copy an effect first"))?;
+    let clip = p.get("clip").and_then(Value::as_u64).map(ClipId).ok_or_else(|| bad(CMD, "`clip` must be an integer clip id"))?;
+    let index = p.get("index").and_then(Value::as_u64).and_then(|i| usize::try_from(i).ok()).ok_or_else(|| bad(CMD, "`index` must be an effect index"))?;
+    let q = s.active_sequence().ok_or(EngineError::NoSequence)?;
+    let (_, it) = q.find_item(clip).ok_or_else(|| bad(CMD, "no such clip"))?;
+    let current = it.effects.get(index).ok_or_else(|| bad(CMD, "no such effect on the clip"))?;
+    if current.essential {
+        return Err(bad(CMD, "this effect belongs to the Essential Sound panel"));
+    }
+    let name = current.def().map_or(current.effect.as_str(), |d| d.name);
+    let mut same = copied.entries.iter().filter(|e| e.effect.effect == current.effect);
+    let entry = same.next().ok_or_else(|| bad(CMD, format!("the copied effect is of another type, not {name}")))?;
+    if same.next().is_some() {
+        return Err(bad(CMD, format!("more than one {name} effect is copied, copy only one")));
+    }
+    let mut e = entry.effect.clone();
+    e.enabled = current.enabled;
+    retime(&mut e, entry.source_in, it);
+    if e == *current {
+        return Ok(json!({"changed": false}));
+    }
+    s.edit_sequence("Paste Effect Settings", |q, _, _| {
+        let (_, it) = q.find_item_mut(clip).ok_or(filmcraft_edit::EditError::NoItem(clip))?;
+        *it.effects.get_mut(index).ok_or_else(|| bad(CMD, "no such effect on the clip"))? = e;
+        Ok(())
+    })?;
+    // an analysis still running was started with the settings just replaced, as on Reset Effect
+    crate::stabilizer::cancel(s, clip, index);
+    Ok(json!({"changed": true}))
 }
 
 /// Paste the copied effects matching clip `c`'s track kind; true when it changed.

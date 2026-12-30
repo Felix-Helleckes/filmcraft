@@ -234,6 +234,9 @@ pub(crate) fn effect_menu(
         .collect();
     let mut copy = false;
     let mut cut = false;
+    let mut paste_settings = false;
+    // the copied effect's settings fit only an effect of its type; the Essential Sound panel owns its own effects
+    let takes_settings = !effect.essential && app.session.state.effect_clipboard.as_ref().is_some_and(|c| c.effects().any(|e| e.effect == effect.effect));
     let mut save = false;
     let mut clear = false;
     let mut reset = false;
@@ -243,6 +246,8 @@ pub(crate) fn effect_menu(
     Menu::context(crate::i18n::t(def.name).to_owned(), &out.items.response).show(ui, |ui, _| {
         copy = MenuItem::new(tl!("Copy")).show(ui).ran;
         cut = MenuItem::new(tl!("Cut")).show(ui).ran;
+        paste_settings =
+            MenuItem::new(tl!("Paste Settings")).enabled(takes_settings).automation_key(format!("effectControls.effect.{fx_id}.pasteSettings")).show(ui).ran;
         crate::menus::menu_divider(ui);
         save = MenuItem::new(tl!("Save Preset…")).automation_key(format!("effectControls.effect.{}.savePreset", effect.effect)).show(ui).ran;
         // Presets that configure this effect: choosing one replaces this instance's settings in
@@ -268,6 +273,9 @@ pub(crate) fn effect_menu(
         app.ui.status = err;
     }
     if cut && let Err(err) = crate::menus::invoke(app, ui.ctx(), "effects.cut", json!({"items": menu_items})) {
+        app.ui.status = err;
+    }
+    if paste_settings && let Err(err) = crate::menus::invoke(app, ui.ctx(), "effects.pasteSettings", json!({"clip": clip.0, "index": idx})) {
         app.ui.status = err;
     }
     if save {
