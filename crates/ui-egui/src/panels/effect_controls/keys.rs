@@ -190,9 +190,6 @@ pub(crate) fn delete_selection(app: &mut FilmcraftApp) {
 
 /// Gives the selected keys the interpolation `name`, as the key menu does, for a keyboard shortcut (#2149).
 pub(crate) fn interpolate_selection(app: &mut FilmcraftApp, name: &str) -> Result<Value, String> {
-    // while the panel is hidden nothing else drops keys of clips that are no longer selected
-    let clips: Vec<_> = super::selected_clips(app).iter().map(|(clip, _, _)| *clip).collect();
-    prune(app, &clips);
     if app.ui.keyframe_selection.is_empty() {
         return Err(tl!("Select keyframes in Effect Controls first").to_string());
     }
