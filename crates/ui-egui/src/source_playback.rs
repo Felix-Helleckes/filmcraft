@@ -188,7 +188,7 @@ impl FilmcraftApp {
     fn start_source_audio(&mut self, now: f64) {
         self.source_playback.clock.audio_clock = false;
         let speed = self.source_playback.clock.speed;
-        if !(0.5..=4.0).contains(&speed) {
+        if (speed - 1.0).abs() > 1e-9 {
             if let Some(audio) = self.audio.as_mut() {
                 audio.stop();
             }
