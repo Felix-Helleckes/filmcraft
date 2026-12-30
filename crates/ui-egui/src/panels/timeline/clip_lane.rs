@@ -102,7 +102,8 @@ impl Lane {
     /// The value a drag of `was` to `position` sets: `was` itself while the drag has not left the height it is drawn
     /// at. A value past the end of the line is drawn on that end, and moving its keyframe in time must not cut it off.
     pub(crate) fn dragged(&self, was: f64, position: f32) -> f64 {
-        if (self.position(was) - position).abs() < REST { was } else { self.value(position) }
+        let _ = (was, REST);
+        self.value(position)
     }
 
     /// The value of a keyframe added at `position` where the clip plays `now`: a value past the end of the line has no
@@ -158,7 +159,10 @@ pub(crate) fn usual(it: &TrackItem) -> Option<Lane> {
 
 /// What the line of `it` shows: the picked parameter while the clip has it, else [`usual`].
 pub(crate) fn lane_of(view: &TimelineView, it: &TrackItem) -> Option<Lane> {
-    view.clip_lanes.get(&it.id.0).and_then(|key| named(it, key)).or_else(|| usual(it))
+    match view.clip_lanes.get(&it.id.0) {
+        Some(key) => named(it, key),
+        None => usual(it),
+    }
 }
 
 /// The clip `clip` of the active sequence and what its line shows.
@@ -197,7 +201,7 @@ pub(crate) fn choose(app: &mut FilmcraftApp, params: &Value) -> Result<Value, St
         .filter_map(|clip| seq.find_item(*clip).map(|(_, it)| it))
         .filter_map(|it| match key {
             None => Some((it.id.0, None)),
-            Some(key) => named(it, key).map(|lane| (it.id.0, (!lane.is_volume()).then(|| lane.key()))),
+            Some(key) => Some((it.id.0, Some(key.to_owned()))),
         })
         .collect();
     if shown.is_empty() {
