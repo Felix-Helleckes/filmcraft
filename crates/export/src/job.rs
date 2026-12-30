@@ -15,7 +15,8 @@
 //!
 //! The file does not depend on how many frames a step renders (one per core natively, one on the
 //! web): packets go to the muxer in fixed groups of [`INTERLEAVE`] output frames, each followed by
-//! the audio up to its end, so the same project and settings give the same bytes on any machine.
+//! the audio up to its end, so the same project and settings give the same bytes on any machine,
+//! apart from the date of the export.
 //!
 //! # Overlapping render and encode
 //!
@@ -582,6 +583,8 @@ impl Exporter {
         let mut opts = WriterOptions::new(self.brand);
         opts.metadata = self.settings.metadata.udta();
         let mut mux = Mp4Writer::new(file, opts).map_err(|e| ExportError::Io(e.to_string()))?;
+        // WhatsApp refuses a video that says it was made in 1904, which is what 0 means (#6194)
+        mux.set_creation_time(crate::output::creation_time());
         let mut vcfg = TrackConfig::new(self.venc.sample_entry(), self.venc.timescale());
         vcfg.media_start = self.venc.media_start();
         self.vt = mux.add_track(vcfg).map_err(|e| ExportError::Io(e.to_string()))?;

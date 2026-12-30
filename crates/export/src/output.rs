@@ -11,6 +11,13 @@ impl std::fmt::Debug for OutputSink {
     }
 }
 
+/// The time now as MP4 and QuickTime files store it (UTC, seconds since 1904), for the muxer's
+/// `set_creation_time`; `None` (unknown) when the clock is set before 1970.
+pub(crate) fn creation_time() -> Option<u64> {
+    let unix = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).ok()?;
+    unix.as_secs().checked_add(filmcraft_isobmff::SECONDS_FROM_1904_TO_1970)
+}
+
 /// How an audio-only export codes its samples.
 pub(crate) enum AudioWriter {
     Pcm(pcm::PcmContainer),

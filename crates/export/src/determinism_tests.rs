@@ -1,5 +1,6 @@
 //! An export depends only on the project and the settings: the same file on every machine, however
-//! many cores render it and however the work is cut into steps.
+//! many cores render it and however the work is cut into steps. Only the date in it is the clock's
+//! ([`undated`]).
 
 use super::*;
 use crate::tests::project;
@@ -10,13 +11,35 @@ fn tmp(name: &str) -> String {
     d.join(name).to_string_lossy().to_string()
 }
 
+/// The exported MP4 / MOV at `path` with the creation and modification times in its headers zeroed:
+/// two exports are the same file apart from when they were made.
+fn undated(path: &str) -> Vec<u8> {
+    let mut bytes = std::fs::read(path).unwrap();
+    let mut open = crate::settings_tests::boxes_in(&bytes, 0..bytes.len());
+    let mut dated = 0;
+    while let Some((kind, start, end)) = open.pop() {
+        match &kind {
+            b"moov" | b"trak" | b"mdia" => open.extend(crate::settings_tests::boxes_in(&bytes, start + 8..end)),
+            b"mvhd" | b"tkhd" | b"mdhd" => {
+                // version and flags, then both times: 32 bits each in version 0, else 64
+                let len = if bytes[start + 8] == 0 { 8 } else { 16 };
+                bytes[start + 12..start + 12 + len].fill(0);
+                dated += 1;
+            }
+            _ => {}
+        }
+    }
+    assert!(dated >= 3, "{path}: a movie header and two headers per track");
+    bytes
+}
+
 /// Export on a machine with `threads` cores: `export` renders one frame per core of the pool it
 /// runs in.
 fn export_with_cores(threads: usize, settings: &ExportSettings) -> Vec<u8> {
     let (p, seq, m) = project();
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
     pool.install(|| export(&p, seq, settings, &m, &Progress::default())).unwrap();
-    std::fs::read(&settings.path).unwrap()
+    undated(&settings.path)
 }
 
 /// Export a step at a time with `batch` frames per step (the web app uses 1).
@@ -26,7 +49,7 @@ fn export_stepped(batch: i64, settings: &ExportSettings) -> Vec<u8> {
     let mut ex = Exporter::new(p, seq, settings, &prog).unwrap();
     ex.set_batch(batch);
     while !matches!(ex.step(&m, &prog).unwrap(), Step::Done(_)) {}
-    std::fs::read(&settings.path).unwrap()
+    undated(&settings.path)
 }
 
 #[test]
@@ -186,7 +209,7 @@ fn export_overlapped(threads: usize, batch: i64, overlap: bool, settings: &Expor
         while !matches!(ex.step(&m, &prog).unwrap(), Step::Done(_)) {}
         assert_eq!(prog.done.load(Ordering::Relaxed), prog.total.load(Ordering::Relaxed), "every frame is counted once");
         assert_eq!(ex.frames_ahead(), 0, "nothing is left rendered at the end");
-        (std::fs::read(&settings.path).unwrap(), ex.overlapped_steps())
+        (undated(&settings.path), ex.overlapped_steps())
     })
 }
 
@@ -253,7 +276,7 @@ fn hdr_with_audio_is_the_same_file_when_the_memory_budget_caps_the_batch() {
                         break;
                     }
                 }
-                (std::fs::read(&s.path).unwrap(), first_ahead.unwrap_or(0))
+                (undated(&s.path), first_ahead.unwrap_or(0))
             })
         };
         let (reference, _) = run(&format!("hdrcap-{}-ref", format.id()), 16, false, None);
@@ -336,7 +359,7 @@ fn a_batch_rendered_ahead_with_missing_media_is_never_encoded() {
     });
     assert!(pendings > 0, "the missing media was never noticed");
     // a frame drawn without its media would be black, not the red of the matte
-    assert!(std::fs::read(&s.path).unwrap() == reference, "frames rendered without their media were encoded");
+    assert!(undated(&s.path) == reference, "frames rendered without their media were encoded");
 }
 
 #[test]

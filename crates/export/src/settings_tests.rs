@@ -93,17 +93,22 @@ fn files_in(dir: &Path) -> Vec<String> {
 
 /// Walk top-level boxes, including the extended-size `mdat`; never match codec payload bytes.
 fn top_level_boxes(bytes: &[u8]) -> Vec<([u8; 4], usize, usize)> {
+    boxes_in(bytes, 0..bytes.len())
+}
+
+/// The MP4 / MOV boxes side by side in `range` of `bytes`: type, start and end of each.
+pub(crate) fn boxes_in(bytes: &[u8], range: std::ops::Range<usize>) -> Vec<([u8; 4], usize, usize)> {
     let mut boxes = Vec::new();
-    let mut offset = 0;
-    while offset < bytes.len() {
+    let (mut offset, limit) = (range.start, range.end);
+    while offset < limit {
         let header = &bytes[offset..offset + 8];
         let size = u32::from_be_bytes(header[..4].try_into().unwrap());
         let (size, header_len) = match size {
-            0 => (bytes.len() - offset, 8),
+            0 => (limit - offset, 8),
             1 => (usize::try_from(u64::from_be_bytes(bytes[offset + 8..offset + 16].try_into().unwrap())).unwrap(), 16),
             n => (n as usize, 8),
         };
-        assert!(size >= header_len && size <= bytes.len() - offset);
+        assert!(size >= header_len && size <= limit - offset);
         boxes.push((header[4..8].try_into().unwrap(), offset, offset + size));
         offset += size;
     }
@@ -1312,6 +1317,35 @@ fn metadata_and_quicktime_multiplexer() {
         assert_eq!(tags["copyright"], "CC0");
         let codecs: Vec<&str> = j["streams"].as_array().unwrap().iter().map(|s| s["codec_name"].as_str().unwrap()).collect();
         assert_eq!(codecs, ["h264", "pcm_s24le"]);
+    }
+}
+
+/// #6194: a file whose headers say 0, the year 1904, is refused by WhatsApp. Every kind of MPEG-4
+/// file carries the time of its export, in the movie and in each track.
+#[test]
+fn exported_movies_say_when_they_were_made() {
+    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() + filmcraft_isobmff::SECONDS_FROM_1904_TO_1970;
+    let (p, seq, m) = matte([0.0, 0.0, 1.0, 1.0], 64, 36, Some(-12.0));
+    let dir = Scratch::new("made");
+    for (format, multiplexer, name) in [
+        (Format::H264, Multiplexer::Mp4, "a.mp4"),
+        (Format::H264, Multiplexer::Mov, "a.mov"),
+        (Format::ProRes, Multiplexer::Mov, "b.mov"),
+        (Format::Aac, Multiplexer::Mp4, "a.m4a"),
+    ] {
+        let path = dir.path(name);
+        let s = ExportSettings { format, multiplexer, path: path.clone(), ..Default::default() };
+        let before = now();
+        export(&p, seq, &s, &m, &Progress::default()).unwrap();
+        let export_time = before..=now();
+        let bytes = std::fs::read(&path).unwrap();
+        let file = filmcraft_isobmff::open(bytes.as_slice()).unwrap();
+        let movie = file.read_creation_time(bytes.as_slice()).unwrap();
+        assert!(movie.is_some_and(|t| export_time.contains(&t)), "{name}: {movie:?} is not in {export_time:?}");
+        assert!(!file.tracks.is_empty());
+        for t in &file.tracks {
+            assert_eq!(file.read_track_creation_time(bytes.as_slice(), t.id).unwrap(), movie, "{name}: track {}", t.id);
+        }
     }
 }
 
