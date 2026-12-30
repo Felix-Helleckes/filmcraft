@@ -1512,8 +1512,8 @@ enum Media {
 /// the clipboard, so Ctrl+V pastes them right after a copy.
 fn put_copied_names_on_system_clipboard(app: &FilmcraftApp, ctx: &egui::Context) {
     let state = &app.session.state;
-    let text = if let Some((_, transition)) = &state.transition_clipboard {
-        crate::i18n::t(transition.effect.def().map_or("Transition", |d| d.name)).to_string()
+    let text = if state.transition_clipboard.is_some() {
+        return;
     } else {
         let names: Vec<&str> = state.clipboard.iter().map(|(_, _, c)| c.name.as_str()).collect();
         if names.is_empty() {

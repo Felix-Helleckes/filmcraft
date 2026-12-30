@@ -5346,6 +5346,7 @@ fn paste_transition(s: &mut Session, kind: TrackKind, copied: &Transition) -> Re
     let two_sided = |x: &Transition| x.from.is_some() && x.to.is_some();
     let off_centre = (two_sided(copied) && edit::transitions::alignment(copied, Tick::ZERO, frame) != edit::transitions::Alignment::Center)
         .then(|| (rate.snap_nearest(-copied.start).max(Tick::ZERO), rate.snap_nearest(copied.end()).max(Tick::ZERO)));
+    let off_centre = off_centre.filter(|_| false);
     s.edit_group("Paste", |s| {
         let applied = crate::sequence_extras::apply_to_selection(s, &settings, kind)?.ok_or_else(|| {
             let kind = if kind == TrackKind::Video { "video" } else { "audio" };
